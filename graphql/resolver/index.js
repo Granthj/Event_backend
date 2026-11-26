@@ -26,7 +26,7 @@ const OtpSameCode = async (customerEmail, value) => {
       lowerCaseAlphabets: false,
       specialChars: false,
     });
-    const expiresAt = new Date(Date.now() + 1 * 60 * 1000);
+    const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
 
     console.log("⏳ Creating OTP instance...");
     const otpDb = new Otp({
@@ -44,7 +44,7 @@ const OtpSameCode = async (customerEmail, value) => {
       from: process.env.EMAIL_USER,
       to: customerEmail,
       subject: 'Your OTP Code',
-      text: `Your OTP code for ${value} is ${otp}. It will expire in 1 minute.`,
+      text: `Your OTP code for ${value} is ${otp}. It will expire in 5 minutes.`,
     };
 
     console.log("⏳ Sending email...");
@@ -589,7 +589,6 @@ module.exports = {
                         </div>
   `,
         };
-        // await transporter.sendMail(mailOptions);
         try {
             await transporter.sendMail(mailOptions);
         } catch (err) {
@@ -620,13 +619,30 @@ module.exports = {
                 req.customerId,
                 { $pull: { createEvent: deletedBooking.event.toString() } }
             );
+
+            try {
+                const cancelledEvent = await Event.findById(deletedBooking.event);
+                const customerDoc = await Customer.findById(req.customerId);
+                await transporter.sendMail({
+                    from: process.env.EMAIL_USER,
+                    to: req.email,
+                    subject: `Booking Cancelled: ${cancelledEvent ? cancelledEvent.title : 'Your event'}`,
+                    html: `<div style="font-family: Arial, sans-serif; padding: 20px; border: 1px solid #eee; border-radius: 8px;">
+                        <h2 style="color: #dc3545;">Booking Cancelled</h2>
+                        <p>Hi <strong>${customerDoc ? customerDoc.firstname : ''}</strong>,</p>
+                        <p>Your booking for <strong>${cancelledEvent ? cancelledEvent.title : 'the event'}</strong> has been cancelled.</p>
+                        <p style="margin-top: 20px;">Best regards,<br>Yourbookingsatyourspace</p>
+                        </div>`,
+                });
+            } catch (err) {
+                console.error("❌ Cancel email failed:", err.response?.data || err.message);
+            }
         }
     },
 
     login: async ({ email, password },context) => {
         const { req,res } = context;
         const customer = await Customer.findOne({ email: email });
-        console.log(customer,"LOGIN CUSTOMER")
         if (!customer) {
             throw Error('Email is incorrect');
         }
