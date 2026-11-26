@@ -57,7 +57,8 @@ const OtpSameCode = async (customerEmail, value) => {
     const result = await transporter.sendMail(mailOptions);
     console.log("✅ Email sent:", result.response);
   } catch (err) {
-    console.error("❌ Email sending failed:", err.message || err);
+    console.error("❌ Email sending failed:", err.response?.data || err.message || err);
+    throw new Error("Could not send email. Please try again.");
   }
 };
 
@@ -588,7 +589,12 @@ module.exports = {
                         </div>
   `,
         };
-        await transporter.sendMail(mailOptions);
+        // await transporter.sendMail(mailOptions);
+        try {
+            await transporter.sendMail(mailOptions);
+        } catch (err) {
+            console.error("❌ Booking email failed:", err.response?.data || err.message);
+        }
 
         return {
             ...result._doc, _id: result.id,

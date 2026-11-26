@@ -18,47 +18,48 @@ const razorpay = new Razorpay({
     key_secret: process.env.RAZORPAY_KEY_SECRET
 });
 const OtpSameCode = async (customerEmail, value) => {
-  try {
-    console.log("⏳ Generating OTP...");
-    const otp = otpGenerator.generate(4, {
-      digits: true,
-      upperCaseAlphabets: false,
-      lowerCaseAlphabets: false,
-      specialChars: false,
-    });
-    const expiresAt = new Date(Date.now() + 3 * 60 * 1000);
+    try {
+        console.log("⏳ Generating OTP...");
+        const otp = otpGenerator.generate(4, {
+            digits: true,
+            upperCaseAlphabets: false,
+            lowerCaseAlphabets: false,
+            specialChars: false,
+        });
+        const expiresAt = new Date(Date.now() + 3 * 60 * 1000);
 
-    console.log("⏳ Creating OTP instance...");
-    const otpDb = new Otp({
-      email: customerEmail,
-      code: otp,
-      expiresAt,
-      ttlAt: new Date(Date.now() + 30 * 60 * 1000),
-    });
+        console.log("⏳ Creating OTP instance...");
+        const otpDb = new Otp({
+            email: customerEmail,
+            code: otp,
+            expiresAt,
+            ttlAt: new Date(Date.now() + 30 * 60 * 1000),
+        });
 
-    console.log("⏳ Saving OTP to DB...");
-    await otpDb.save();
-    console.log("✅ OTP saved to DB");
+        console.log("⏳ Saving OTP to DB...");
+        await otpDb.save();
+        console.log("✅ OTP saved to DB");
 
-    const mailOptions = {
-      from: process.env.EMAIL_USER,
-      to: customerEmail,
-      subject: 'Your OTP Code',
-      text: `Your OTP code for ${value} is ${otp}. It will expire in 3 minute.`,
-    };
+        const mailOptions = {
+            from: process.env.EMAIL_USER,
+            to: customerEmail,
+            subject: 'Your OTP Code',
+            text: `Your OTP code for ${value} is ${otp}. It will expire in 3 minute.`,
+        };
 
-    console.log("⏳ Sending email...");
-    // transporter.sendMail(mailOptions),
-//     const result = await Promise.race([
-//     new Promise((_, reject) =>
-//       setTimeout(() => reject(new Error("Email send timed out after 5s")), 5000)
-//     )
-//   ]);
-    const result = await transporter.sendMail(mailOptions);
-    console.log("✅ Email sent:", result.response);
-  } catch (err) {
-    console.error("❌ Email sending failed:", err.message || err);
-  }
+        console.log("⏳ Sending email...");
+        // transporter.sendMail(mailOptions),
+        //     const result = await Promise.race([
+        //     new Promise((_, reject) =>
+        //       setTimeout(() => reject(new Error("Email send timed out after 5s")), 5000)
+        //     )
+        //   ]);
+        const result = await transporter.sendMail(mailOptions);
+        console.log("✅ Email sent:", result.response);
+    } catch (err) {
+        console.error("❌ Email sending failed:", err.response?.data || err.message || err);
+        throw new Error("Could not send email. Please try again.");
+    }
 };
 
 const events = async (eventId) => {
@@ -111,7 +112,7 @@ module.exports = {
         const objectIdString = objectID.toString();
         return { ...customerID._doc }
     },
-    paymentGateway: async (args,context) => {
+    paymentGateway: async (args, context) => {
         const { req, res } = context;
         if (req.auth) {
 
@@ -211,7 +212,7 @@ module.exports = {
             city: args.eventInput.city,
             state: args.eventInput.state,
             address: args.eventInput.address,
-            image:args.eventInput.image
+            image: args.eventInput.image
 
         })
         let createdEvent;
@@ -322,7 +323,7 @@ module.exports = {
         })
     },
 
-    customerBooking: async (args,context) => {
+    customerBooking: async (args, context) => {
         const { req } = context;
         if (!req.auth) {
             throw new Error("You are not authenticated");
@@ -580,7 +581,7 @@ module.exports = {
                             <li><strong>Event:</strong> ${fetchEvent.title}</li>
                             <li><strong>Price:</strong> ₹${fetchEvent.price}</li>
                             <li><strong>Date:</strong> ${fetchEvent.date}</li>
-                            <li><strong>Place:</strong> ${city+','+state}</li>
+                            <li><strong>Place:</strong> ${city + ',' + state}</li>
                             <li><strong>Address:</strong> ${fetchEvent.address}</li>
                         </ul>
                         <p>We look forward to seeing you at the event!</p>
@@ -588,7 +589,12 @@ module.exports = {
                         </div>
   `,
         };
-        await transporter.sendMail(mailOptions);
+        // await transporter.sendMail(mailOptions);
+        try {
+            await transporter.sendMail(mailOptions);
+        } catch (err) {
+            console.error("❌ Booking email failed:", err.response?.data || err.message);
+        }
 
         return {
             ...result._doc, _id: result.id,
@@ -617,15 +623,15 @@ module.exports = {
         }
     },
 
-    login: async ({ email, password },context) => {
-        const { req,res } = context;
+    login: async ({ email, password }, context) => {
+        const { req, res } = context;
         const customer = await Customer.findOne({ email: email });
         if (!customer) {
             throw Error('Email is incorrect');
         }
         const isEqual = await bcrypt.compare(password, customer.password)
         if (!isEqual) throw Error('Password is incorrect');
-        
+
         const token = jwt.sign({ customerId: customer.id, email: customer.email }, 'Iamgood', {
             expiresIn: '1h'
         });
@@ -634,30 +640,30 @@ module.exports = {
             secure: true, // Set to true in production (HTTPS only)
             sameSite: 'None',
             maxAge: 60 * 60 * 1000 // 1 hour
-        });                                      
-        return { CustomerId: customer.id, Email: customer.email,message:"Login Successful" }
+        });
+        return { CustomerId: customer.id, Email: customer.email, message: "Login Successful" }
 
     },
     checkLoggedIn: async (args, context) => {
         const { req } = context;
-        const { email,CustomerId } = args;
+        const { email, CustomerId } = args;
         if (!req.auth) {
             throw new Error("You are not authenticated");
         }
-        return{
+        return {
             CustomerId: req.customerId,
             Email: req.email,
         }
-    },        
-    logOut:async(args,context)=>{
+    },
+    logOut: async (args, context) => {
         const { req, res } = context;
         res.clearCookie('token', {
             httpOnly: true,
             secure: true,
             sameSite: 'None',
             path: '/'
-    });
-        return {message:"Logout Successful"}
+        });
+        return { message: "Logout Successful" }
     },
 
     adminLogin: async ({ email, password }) => {
